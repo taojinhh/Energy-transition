@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>에너지 전환 카드 놀이</title>
+<style>
+  :root {
+    --bg: #eef4fb;
+    --panel: #ffffff;
+    --ink: #1e2a3a;
+    --blue: #2f6fd6;
+    --slot-empty: #f2f6fc;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    overscroll-behavior: none;
+  }
+
+  /* ===== 헤더 ===== */
+  header {
+    background: linear-gradient(135deg, #2f6fd6, #4a9de0);
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    box-shadow: 0 2px 10px rgba(30,60,120,.25);
+    position: sticky; top: 0; z-index: 50;
+  }
+  header h1 { font-size: 1.15rem; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
+  header h1 .badge {
+    background: rgba(255,255,255,.2); font-size: .7rem; padding: 3px 8px;
+    border-radius: 20px; font-weight: 600;
+  }
+  .hud { display: flex; align-items: center; gap: 10px; font-size: .85rem; flex-wrap: wrap; }
+  .hud .stat {
+    background: rgba(255,255,255,.18); padding: 5px 12px; border-radius: 20px;
+    font-weight: 700; display: flex; align-items: center; gap: 5px;
+  }
+  .hud button {
+    border: none; background: #fff; color: var(--blue); font-weight: 700;
+    padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: .85rem;
+    font-family: inherit;
+    transition: transform .15s;
+  }
+  .hud button:hover { transform: scale(1.05); }
+
+  /* ===== 진행 바 ===== */
+  .progress-wrap { background: rgba(255,255,255,.25); height: 8px; border-radius: 4px; width: 100%; margin-top: 10px; overflow: hidden; }
+  .progress-bar { height: 100%; width: 0%; background: #ffd54d; border-radius: 4px; transition: width .4s ease; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 240px; }
+
+  /* ===== 안내 문구 ===== */
+  .guide {
+    background: #fff8e1; border: 1.5px solid #ffd54d; color: #7a5b00;
+    border-radius: 12px; padding: 10px 16px; font-size: .9rem; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px; line-height: 1.5;
+  }
+
+  /* ===== 상황 카드 그리드 ===== */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 14px;
+  }
+  .situation {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 14px 12px 12px;
+    box-shadow: 0 2px 8px rgba(30,60,120,.08);
+    border: 2px solid transparent;
+    transition: border-color .3s, box-shadow .3s;
+    position: relative;
+  }
+  .situation.done {
+    border-color: #4caf50;
+    box-shadow: 0 2px 14px rgba(76,175,80,.25);
+  }
+  .situation.done::after {
+    content: "✔";
+    position: absolute; top: -10px; right: -8px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: #4caf50; color: #fff; font-size: .85rem;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,.2);
+  }
+  .situation .pic {
+    font-size: 2.4rem; text-align: center; line-height: 1;
+    padding: 12px 0 8px;
+    background: #eaf3fb; border-radius: 12px; margin-bottom: 8px;
+  }
+  .situation .name { text-align: center; font-weight: 800; font-size: 1.02rem; margin-bottom: 10px; letter-spacing: -0.5px; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .flow .arrow { font-size: 1.1rem; color: #9db3cc; font-weight: 700; }
+
+  .slot {
+    flex: 1; min-width: 0;
+    border: 2px dashed #b9cde5;
+    background: var(--slot-empty);
+    border-radius: 10px;
+    min-height: 52px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: .72rem; color: #8ba3bf;
+    gap: 2px;
+    padding: 4px 2px;
+    transition: background .2s, border-color .2s, transform .15s;
+    cursor: pointer;
+  }
+  .slot .q { font-size: 1.05rem; font-weight: 800; color: #b9cde5; }
+  .slot.hover-ok { border-color: #4caf50; background: #e8f5e9; transform: scale(1.05); }
+  .slot.hover-bad { border-color: #ef5350; background: #ffebee; }
+  .slot.selected-target { border-color: var(--blue); background: #e3edfb; }
+  .slot.filled {
+    border-style: solid; cursor: default;
+    color: #fff; font-weight: 800; font-size: .82rem;
+    animation: pop .35s ease;
+  }
+  .slot.filled .q { display: none; }
+  @keyframes pop {
+    0% { transform: scale(.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); }
+  }
+  .slot.shake { animation: shake .4s ease; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); } 40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); } 80% { transform: translateX(4px); }
+  }
+  .situation .desc {
+    margin-top: 9px; font-size: .76rem; line-height: 1.45; color: #48704c;
+    background: #f0f9f1; border-radius: 8px; padding: 7px 9px;
+    display: none;
+  }
+  .situation.done .desc { display: block; animation: fadein .5s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+  /* ===== 하단 카드 트레이 ===== */
+  .tray {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: rgba(255,255,255,.96);
+    backdrop-filter: blur(6px);
+    border-top: 2px solid #d7e4f4;
+    box-shadow: 0 -4px 18px rgba(30,60,120,.12);
+    padding: 10px 14px 14px;
+  }
+  .tray .tray-title {
+    font-size: .8rem; font-weight: 700; color: #5b7594; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tray .cards {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    max-height: 132px; overflow-y: auto;
+  }
+  .ecard {
+    border-radius: 10px;
+    padding: 9px 13px;
+    font-weight: 800; font-size: .88rem; color: #fff;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    box-shadow: 0 2px 5px rgba(0,0,0,.18);
+    display: flex; align-items: center; gap: 5px;
+    transition: transform .15s, box-shadow .15s, opacity .2s;
+    border: 2.5px solid transparent;
+  }
+  .ecard:hover { transform: translateY(-3px); box-shadow: 0 5px 10px rgba(0,0,0,.22); }
+  .ecard.selected {
+    border-color: #1e2a3a;
+    transform: translateY(-5px) scale(1.07);
+    box-shadow: 0 6px 14px rgba(0,0,0,.3);
+  }
+  .ecard.dragging { opacity: .35; }
+
+  /* 저작권 문구 */
+  .copyright {
+    text-align: center;
+    font-size: .72rem;
+    color: #8ba3bf;
+    margin-top: 8px;
+  }
+
+  /* 드래그 고스트 */
+  .ghost {
+    position: fixed; z-index: 100; pointer-events: none;
+    transform: translate(-50%, -50%) scale(1.08) rotate(-3deg);
+    box-shadow: 0 10px 24px rgba(0,0,0,.35);
+  }
+
+  /* ===== 시작/완료 오버레이 ===== */
+  .overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(20,35,60,.55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    background: #fff; border-radius: 20px; padding: 30px 28px;
+    max-width: 560px; width: 100%;
+    box-shadow: 0 16px 50px rgba(0,0,0,.3);
+    text-align: center;
+    max-height: 88vh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 1.5rem; margin-bottom: 6px; letter-spacing: -1px; }
+  .modal .sub { color: #6a82a0; font-size: .9rem; margin-bottom: 18px; }
+  .modal .rules {
+    text-align: left; background: #f4f8fd; border-radius: 14px;
+    padding: 16px 18px; font-size: .92rem; line-height: 1.75; margin-bottom: 20px;
+  }
+  .modal .rules b { color: var(--blue); }
+  .modal .big-btn {
+    background: linear-gradient(135deg, #2f6fd6, #4a9de0);
+    border: none; color: #fff; font-weight: 800; font-size: 1.05rem;
+    padding: 13px 40px; border-radius: 30px; cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 5px 16px rgba(47,111,214,.4);
+    transition: transform .15s;
+  }
+  .modal .big-btn:hover { transform: scale(1.05); }
+  .result-stars { font-size: 2.3rem; letter-spacing: 6px; margin: 8px 0 4px; }
+  .result-stats {
+    display: flex; justify-content: center; gap: 12px; margin: 14px 0 20px; flex-wrap: wrap;
+  }
+  .result-stats .rs {
+    background: #f4f8fd; border-radius: 12px; padding: 10px 18px; min-width: 100px;
+  }
+  .result-stats .rs .v { font-size: 1.25rem; font-weight: 800; color: var(--blue); }
+  .result-stats .rs .k { font-size: .75rem; color: #6a82a0; margin-top: 2px; }
+
+  /* 에너지 종류 범례 */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 16px; }
+  .legend .chip {
+    font-size: .75rem; font-weight: 700; color: #fff;
+    padding: 4px 11px; border-radius: 14px;
+  }
+
+  /* 폭죽 */
+  .confetti-piece {
+    position: fixed; top: -20px; z-index: 300; pointer-events: none;
+    width: 10px; height: 14px; border-radius: 2px;
+    animation: fall linear forwards;
+  }
+  @keyframes fall {
+    to { transform: translateY(105vh) rotate(720deg); opacity: .8; }
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%);
+    background: #1e2a3a; color: #fff; font-size: .85rem; font-weight: 600;
+    padding: 9px 20px; border-radius: 24px; z-index: 150;
+    opacity: 0; transition: opacity .25s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: .93; }
+
+  @media (max-width: 560px) {
+    .board { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+    .situation .pic { font-size: 1.9rem; }
+    main { padding-bottom: 260px; }
+  }
+</style>
+</head>
+<body oncontextmenu="return false" onselectstart="return false" ondragstart="return false">
+
+<header>
+  <div style="flex:1 1 auto;">
+    <h1>⚡ 에너지 전환 카드 놀이 <span class="badge">03. 에너지 효율과 신재생 에너지</span></h1>
+    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  </div>
+  <div class="hud">
+    <span class="stat">🃏 <span id="statPlaced">0</span>/20</span>
+    <span class="stat">❌ <span id="statMiss">0</span></span>
+    <span class="stat">⏱ <span id="statTime">0:00</span></span>
+    <button id="btnRestart">🔄 다시 하기</button>
+  </div>
+</header>
+
+<main>
+  <div class="guide">💡 아래 <b>에너지 카드</b>를 끌어서(또는 눌러서 선택한 뒤) 각 상황의 빈칸에 놓아 보세요. 에너지 전환 과정: <b>( 처음 )에너지 → ( 나중 )에너지</b></div>
+  <div class="board" id="board"></div>
+</main>
+
+<div class="tray">
+  <div class="tray-title">
+    <span>🃏 에너지 카드 (남은 카드 <b id="trayCount">20</b>장)</span>
+    <span style="font-weight:400; color:#8ba3bf;">카드를 빈칸으로 끌어다 놓으세요</span>
+  </div>
+  <div class="cards" id="tray"></div>
+  <div class="copyright">ⓒ All Rights Reserved. 무단 전재 및 재배포 금지</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 시작 화면 -->
+<div class="overlay" id="startOverlay">
+  <div class="modal">
+    <h2>⚡ 에너지 전환 카드 놀이</h2>
+    <p class="sub">일상생활 속 에너지 전환 과정을 알아보아요!</p>
+    <div class="legend" id="legendStart"></div>
+    <div class="rules">
+      <b>놀이 방법</b><br>
+      ① 화면에는 10가지 <b>상황 카드</b>가 있어요.<br>
+      ② 아래쪽 <b>에너지 카드 20장</b>을 끌어서(모바일은 카드를 누른 뒤 빈칸을 터치)
+      각 상황의 <b>( )에너지 → ( )에너지</b> 빈칸에 놓으세요.<br>
+      ③ 맞으면 카드가 채워지고, 틀리면 다시 돌아와요.<br>
+      ④ 에너지 카드를 <b>모두 옮기면 놀이 완료!</b> 🎉
+    </div>
+    <button class="big-btn" id="btnStart">놀이 시작 ▶</button>
+  </div>
+</div>
+
+<!-- 완료 화면 -->
+<div class="overlay hidden" id="endOverlay">
+  <div class="modal">
+    <h2>🎉 놀이 완료!</h2>
+    <div class="result-stars" id="resultStars"></div>
+    <p class="sub" id="resultMsg"></p>
+    <div class="result-stats">
+      <div class="rs"><div class="v" id="resTime">-</div><div class="k">걸린 시간</div></div>
+      <div class="rs"><div class="v" id="resMiss">-</div><div class="k">틀린 횟수</div></div>
+      <div class="rs"><div class="v" id="resAcc">-</div><div class="k">정확도</div></div>
+    </div>
+    <button class="big-btn" id="btnAgain">🔄 한 번 더!</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ===== 데이터 ===== */
+const ENERGY = {
+  "화학": { color: "#43a047" },
+  "빛":   { color: "#f9a825" },
+  "전기": { color: "#1e88e5" },
+  "위치": { color: "#8e24aa" },
+  "운동": { color: "#e53935" },
+  "열":   { color: "#f4511e" },
+  "소리": { color: "#00897b" },
+};
+
+const SITUATIONS = [
+  { id: "firefly", name: "반딧불이",   pic: "✨🪰", from: "화학", to: "빛",
+    desc: "반딧불이는 몸속 화학 에너지를 빛 에너지로 바꾸어 빛을 냅니다." },
+  { id: "hydro",   name: "수력 발전",  pic: "🌊",   from: "위치", to: "전기",
+    desc: "높은 곳에 있는 물의 위치 에너지가 전기 에너지로 전환됩니다." },
+  { id: "solar",   name: "태양 전지",  pic: "☀️",   from: "빛",   to: "전기",
+    desc: "태양 전지는 태양의 빛 에너지를 전기 에너지로 전환합니다." },
+  { id: "cooker",  name: "전기 밥솥",  pic: "🍚",   from: "전기", to: "열",
+    desc: "전기 밥솥은 전기 에너지를 열 에너지로 바꾸어 밥을 짓습니다." },
+  { id: "car",     name: "자동차",     pic: "🚗",   from: "화학", to: "운동",
+    desc: "자동차는 연료의 화학 에너지를 운동 에너지로 바꾸어 달립니다." },
+  { id: "coaster", name: "롤러코스터", pic: "🎢",   from: "위치", to: "운동",
+    desc: "롤러코스터는 높은 곳의 위치 에너지가 운동 에너지로 전환되며 내려옵니다." },
+  { id: "thermal", name: "화력 발전",  pic: "🏭",   from: "화학", to: "전기",
+    desc: "화력 발전은 연료의 화학 에너지를 전기 에너지로 전환합니다." },
+  { id: "photo",   name: "광합성",     pic: "🌱",   from: "빛",   to: "화학",
+    desc: "식물은 광합성으로 빛 에너지를 화학 에너지(양분)로 저장합니다." },
+  { id: "lamp",    name: "전등",       pic: "💡",   from: "전기", to: "빛",
+    desc: "전등은 전기 에너지를 빛 에너지로 바꾸어 주위를 밝힙니다." },
+  { id: "speaker", name: "스피커",     pic: "🔊",   from: "전기", to: "소리",
+    desc: "스피커는 전기 에너지를 소리 에너지로 바꾸어 소리를 냅니다." },
+];
+
+/* ===== 상태 ===== */
+let cards = [];        // { uid, type, el }
+let selectedCard = null;
+let placedCount = 0;
+let missCount = 0;
+let startTime = null;
+let timerId = null;
+let finished = false;
+
+/* ===== 효과음 (WebAudio) ===== */
+let audioCtx = null;
+function beep(freqs, dur, type, vol) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(vol, audioCtx.currentTime + i * dur);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (i + 1) * dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(audioCtx.currentTime + i * dur);
+      o.stop(audioCtx.currentTime + (i + 1) * dur + 0.02);
+    });
+  } catch (e) { /* 소리 미지원 환경 무시 */ }
+}
+const sndOk   = () => beep([660, 880], 0.09, "sine", 0.12);
+const sndBad  = () => beep([220, 165], 0.12, "square", 0.06);
+const sndDone = () => beep([523, 659, 784, 1047], 0.13, "sine", 0.14);
+const sndWin  = () => beep([523, 659, 784, 1047, 1319, 1568], 0.15, "triangle", 0.15);
+
+/* ===== 유틸 ===== */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function fmtTime(sec) {
+  return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+}
+let toastId = null;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastId);
+  toastId = setTimeout(() => t.classList.remove("show"), 1400);
+}
+
+/* ===== 보드 만들기 ===== */
+function buildBoard() {
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  SITUATIONS.forEach(s => {
+    const div = document.createElement("div");
+    div.className = "situation";
+    div.dataset.id = s.id;
+    div.innerHTML =
+      '<div class="pic">' + s.pic + '</div>' +
+      '<div class="name">' + s.name + '</div>' +
+      '<div class="flow">' +
+        '<div class="slot" data-sid="' + s.id + '" data-pos="from" data-type="' + s.from + '"><span class="q">?</span><span>에너지</span></div>' +
+        '<div class="arrow">→</div>' +
+        '<div class="slot" data-sid="' + s.id + '" data-pos="to" data-type="' + s.to + '"><span class="q">?</span><span>에너지</span></div>' +
+      '</div>' +
+      '<div class="desc">🌟 ' + s.desc + '</div>';
+    board.appendChild(div);
+  });
+  document.querySelectorAll(".slot").forEach(slot => {
+    slot.addEventListener("click", () => {
+      if (selectedCard && !slot.classList.contains("filled")) tryPlace(selectedCard, slot);
+    });
+  });
+}
+
+/* ===== 카드 트레이 만들기 ===== */
+function buildTray() {
+  const tray = document.getElementById("tray");
+  tray.innerHTML = "";
+  cards = [];
+  const pool = [];
+  SITUATIONS.forEach(s => { pool.push(s.from, s.to); });
+  shuffle(pool);
+  pool.forEach((type, i) => {
+    const el = document.createElement("div");
+    el.className = "ecard";
+    el.style.background = ENERGY[type].color;
+    el.textContent = type + " 에너지";
+    el.dataset.type = type;
+    const card = { uid: i, type, el };
+    cards.push(card);
+    el.addEventListener("pointerdown", ev => onPointerDown(ev, card));
+    tray.appendChild(el);
+  });
+  updateHud();
+}
+
+/* ===== 범례 ===== */
+function buildLegend() {
+  const lg = document.getElementById("legendStart");
+  lg.innerHTML = "";
+  Object.keys(ENERGY).forEach(k => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.style.background = ENERGY[k].color;
+    c.textContent = k + " 에너지";
+    lg.appendChild(c);
+  });
+}
+
+/* ===== 선택(탭) 방식 ===== */
+function selectCard(card) {
+  if (selectedCard === card) { deselect(); return; }
+  deselect();
+  selectedCard = card;
+  card.el.classList.add("selected");
+  toast("'" + card.type + " 에너지' 카드 선택! 빈칸을 눌러 놓으세요");
+}
+function deselect() {
+  if (selectedCard) selectedCard.el.classList.remove("selected");
+  selectedCard = null;
+}
+
+/* ===== 드래그(포인터) 방식 ===== */
+let drag = null; // { card, ghost, moved }
+function onPointerDown(ev, card) {
+  if (finished) return;
+  ev.preventDefault();
+  drag = { card, ghost: null, moved: false, startX: ev.clientX, startY: ev.clientY };
+  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerUp);
+}
+function onPointerMove(ev) {
+  if (!drag) return;
+  const dx = ev.clientX - drag.startX, dy = ev.clientY - drag.startY;
+  if (!drag.moved && Math.hypot(dx, dy) < 7) return;
+  if (!drag.moved) {
+    drag.moved = true;
+    deselect();
+    const g = drag.card.el.cloneNode(true);
+    g.classList.add("ghost");
+    g.classList.remove("selected");
+    document.body.appendChild(g);
+    drag.ghost = g;
+    drag.card.el.classList.add("dragging");
+  }
+  drag.ghost.style.left = ev.clientX + "px";
+  drag.ghost.style.top = ev.clientY + "px";
+  // 슬롯 하이라이트
+  document.querySelectorAll(".slot.hover-ok, .slot.hover-bad").forEach(s => s.classList.remove("hover-ok", "hover-bad"));
+  const slot = slotAt(ev.clientX, ev.clientY);
+  if (slot && !slot.classList.contains("filled")) {
+    slot.classList.add(slot.dataset.type === drag.card.type ? "hover-ok" : "hover-bad");
+  }
+}
+function onPointerUp(ev) {
+  window.removeEventListener("pointermove", onPointerMove);
+  window.removeEventListener("pointerup", onPointerUp);
+  if (!drag) return;
+  const d = drag; drag = null;
+  document.querySelectorAll(".slot.hover-ok, .slot.hover-bad").forEach(s => s.classList.remove("hover-ok", "hover-bad"));
+  d.card.el.classList.remove("dragging");
+  if (d.ghost) d.ghost.remove();
+  if (!d.moved) { selectCard(d.card); return; }   // 이동이 거의 없으면 '탭 선택'으로 처리
+  const slot = slotAt(ev.clientX, ev.clientY);
+  if (slot && !slot.classList.contains("filled")) tryPlace(d.card, slot);
+}
+function slotAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  return el ? el.closest(".slot") : null;
+}
+
+/* ===== 카드 놓기 판정 ===== */
+function tryPlace(card, slot) {
+  if (finished || slot.classList.contains("filled")) return;
+  if (slot.dataset.type === card.type) {
+    // 정답!
+    slot.classList.add("filled");
+    slot.classList.remove("selected-target");
+    slot.style.background = ENERGY[card.type].color;
+    slot.style.borderColor = ENERGY[card.type].color;
+    slot.innerHTML = "<span>" + card.type + " 에너지</span>";
+    card.el.remove();
+    cards = cards.filter(c => c !== card);
+    if (selectedCard === card) selectedCard = null;
+    placedCount++;
+    sndOk();
+    checkSituationDone(slot.dataset.sid);
+    updateHud();
+    if (placedCount >= 20) win();
+  } else {
+    // 오답
+    missCount++;
+    slot.classList.add("shake");
+    setTimeout(() => slot.classList.remove("shake"), 450);
+    sndBad();
+    toast("앗! '" + slot.closest(".situation").querySelector(".name").textContent + "'에는 다른 에너지가 필요해요 🤔");
+    updateHud();
+  }
+}
+
+function checkSituationDone(sid) {
+  const sit = document.querySelector('.situation[data-id="' + sid + '"]');
+  const slots = sit.querySelectorAll(".slot");
+  if ([...slots].every(s => s.classList.contains("filled"))) {
+    sit.classList.add("done");
+    sndDone();
+  }
+}
+
+/* ===== HUD ===== */
+function updateHud() {
+  document.getElementById("statPlaced").textContent = placedCount;
+  document.getElementById("statMiss").textContent = missCount;
+  document.getElementById("trayCount").textContent = cards.length;
+  document.getElementById("progressBar").style.width = (placedCount / 20 * 100) + "%";
+}
+function startTimer() {
+  startTime = Date.now();
+  clearInterval(timerId);
+  timerId = setInterval(() => {
+    document.getElementById("statTime").textContent = fmtTime(Math.floor((Date.now() - startTime) / 1000));
+  }, 500);
+}
+
+/* ===== 완료 ===== */
+function win() {
+  finished = true;
+  clearInterval(timerId);
+  const sec = Math.floor((Date.now() - startTime) / 1000);
+  const acc = Math.round(20 / (20 + missCount) * 100);
+  const stars = missCount === 0 ? 3 : missCount <= 4 ? 2 : 1;
+  document.getElementById("resultStars").textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+  document.getElementById("resultMsg").textContent =
+    stars === 3 ? "완벽해요! 에너지 전환 박사님이네요! 👏" :
+    stars === 2 ? "훌륭해요! 에너지 전환을 잘 이해하고 있어요! 😊" :
+                  "완주 성공! 틀린 카드를 다시 살펴보면 더 좋아요! 💪";
+  document.getElementById("resTime").textContent = fmtTime(sec);
+  document.getElementById("resMiss").textContent = missCount + "회";
+  document.getElementById("resAcc").textContent = acc + "%";
+  sndWin();
+  confetti();
+  setTimeout(() => document.getElementById("endOverlay").classList.remove("hidden"), 900);
+}
+
+function confetti() {
+  const colors = Object.values(ENERGY).map(e => e.color).concat(["#ffd54d", "#ff8a80"]);
+  for (let i = 0; i < 90; i++) {
+    const p = document.createElement("div");
+    p.className = "confetti-piece";
+    p.style.left = Math.random() * 100 + "vw";
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDuration = (1.6 + Math.random() * 1.8) + "s";
+    p.style.animationDelay = Math.random() * 0.8 + "s";
+    p.style.transform = "rotate(" + Math.random() * 360 + "deg)";
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 4500);
+  }
+}
+
+/* ===== 게임 시작/재시작 ===== */
+function resetGame() {
+  placedCount = 0; missCount = 0; finished = false; selectedCard = null;
+  document.getElementById("endOverlay").classList.add("hidden");
+  buildBoard();
+  buildTray();
+  document.getElementById("statTime").textContent = "0:00";
+  startTimer();
+}
+
+document.getElementById("btnStart").addEventListener("click", () => {
+  document.getElementById("startOverlay").classList.add("hidden");
+  resetGame();
+});
+document.getElementById("btnAgain").addEventListener("click", () => {
+  document.getElementById("endOverlay").classList.add("hidden");
+  resetGame();
+});
+document.getElementById("btnRestart").addEventListener("click", () => {
+  if (confirm("놀이를 처음부터 다시 시작할까요?")) resetGame();
+});
+
+/* 초기 화면 */
+buildLegend();
+buildBoard();
+buildTray();
+</script>
+</body>
+</html>
